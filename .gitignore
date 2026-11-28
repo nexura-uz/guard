@@ -1,0 +1,31 @@
+# Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+*.pdb
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userprefs
+*.cache
+packages/
+
+# Code-signing keys and certificates: never commit
+*.pfx
+*.p12
+*.snk
+*.cer
+
+# Archives (the reference source .rar contains compiled .exe files)
+*.rar
+*.zip
+*.7z
+
+# OS
+.DS_Store
+Thumbs.db
