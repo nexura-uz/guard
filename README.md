@@ -25,6 +25,20 @@ To the user the data looks **deleted**. In most cases it is only **hidden** and 
 - UI in **Uzbek (Latin)** and **Russian**, with English as the fallback.
 - A visible "nexura.uz" link in the window.
 
+## Brand
+
+App name: **Nexura Guard** (window title, `.exe` name `NexuraGuard.exe`, publisher "Nexura"). Colors come from the Nexura palette v2 (source of truth: `nexura-website/brand/colors.css`):
+
+| Token | Hex | WinForms | Use in the app |
+|---|---|---|---|
+| primary | `#0B5D4B` deep green | `Color.FromArgb(11, 93, 75)` | Header bar, main buttons (white text) |
+| accent | `#3DDC97` mint | `Color.FromArgb(61, 220, 151)` | Highlights, "clean" success state, CTAs on the green header (dark text) |
+| black | `#0F1F1B` ink | `Color.FromArgb(15, 31, 27)` | Headings and body text |
+| gray | `#5B6B66` | `Color.FromArgb(91, 107, 102)` | Secondary text: paths, reasons, log |
+| light-gray | `#F4F7F5` | `Color.FromArgb(244, 247, 245)` | Window background, list background |
+
+The palette has no red. For virus warnings (high-confidence findings) use one danger color, `#C0392B` (`Color.FromArgb(192, 57, 43)`), and nothing else outside the palette. Do not use `#10A47A`: that is EasySale's color.
+
 ## Non-goals
 
 - This is not a full antivirus and does no general malware detection.
