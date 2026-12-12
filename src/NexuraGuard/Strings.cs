@@ -56,6 +56,20 @@ namespace NexuraGuard
             A("cat_task", "Scheduled tasks", "Rejalashtirilgan vazifalar", "Планировщик заданий");
             A("cat_pcfile", "Files on PC", "Kompyuterdagi fayllar", "Файлы на компьютере");
             A("cat_usb", "USB drive", "USB disk", "USB-диск");
+            A("set_title", "Settings", "Sozlamalar", "Настройки");
+            A("set_theme", "Theme", "Mavzu", "Тема");
+            A("theme_light", "Light", "Yorug'", "Светлая");
+            A("theme_dark", "Dark", "Tungi", "Тёмная");
+            A("set_lang", "Language", "Til", "Язык");
+            A("set_showlog", "Show the log panel", "Jurnal panelini ko'rsatish", "Показывать панель журнала");
+            A("set_autoscan", "Scan automatically when the app starts",
+                "Dastur ochilganda avtomatik tekshirish",
+                "Проверять автоматически при запуске");
+            A("set_about", "Nexura Guard {0} - free tool from Nexura",
+                "Nexura Guard {0} - Nexura'ning bepul dasturi",
+                "Nexura Guard {0} - бесплатная программа от Nexura");
+            A("btn_close", "Close", "Yopish", "Закрыть");
+            A("tip_settings", "Settings", "Sozlamalar", "Настройки");
             A("empty_ready_t", "Ready to scan", "Tekshirishga tayyor", "Готово к проверке");
             A("empty_ready_h", "Press \"Scan\". Scanning never deletes anything.",
                 "\"Tekshirish\" tugmasini bosing. Tekshiruv hech narsani o'chirmaydi.",

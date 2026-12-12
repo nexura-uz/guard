@@ -5,24 +5,67 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace NexuraGuard
 {
-    /// <summary>Nexura palette v2. The palette has no red, so warnings use one danger color.</summary>
+    /// <summary>
+    /// Nexura palette v2 in a light and a dark variant. The palette has no red, so warnings use one
+    /// danger color. Everything else reads these fields, so switching the theme is one call to Apply().
+    /// </summary>
     static class Brand
     {
         public static readonly Color Primary = Color.FromArgb(11, 93, 75);
         public static readonly Color PrimaryHover = Color.FromArgb(8, 74, 60);
         public static readonly Color Accent = Color.FromArgb(61, 220, 151);
-        public static readonly Color Ink = Color.FromArgb(15, 31, 27);
-        public static readonly Color Gray = Color.FromArgb(91, 107, 102);
-        public static readonly Color Light = Color.FromArgb(244, 247, 245);
-        public static readonly Color Danger = Color.FromArgb(192, 57, 43);
-        public static readonly Color Border = Color.FromArgb(220, 229, 225);
-        public static readonly Color Tint = Color.FromArgb(230, 242, 237);
+
+        public static bool Dark;
+        public static Color Light;        // window background
+        public static Color Card;         // cards, header, list
+        public static Color Ink;          // main text
+        public static Color Gray;         // secondary text
+        public static Color Border;
+        public static Color Tint;         // hover fill of outline buttons
+        public static Color Outline;      // outline button text and border, links
+        public static Color Danger;
+        public static Color DisabledFill;
+        public static Color DisabledText;
+
+        static Brand() { Apply(false); }
+
+        public static void Apply(bool dark)
+        {
+            Dark = dark;
+            if (!dark)
+            {
+                Light = Color.FromArgb(244, 247, 245);
+                Card = Color.White;
+                Ink = Color.FromArgb(15, 31, 27);
+                Gray = Color.FromArgb(91, 107, 102);
+                Border = Color.FromArgb(220, 229, 225);
+                Tint = Color.FromArgb(230, 242, 237);
+                Outline = Primary;
+                Danger = Color.FromArgb(192, 57, 43);
+                DisabledFill = Color.FromArgb(236, 241, 238);
+                DisabledText = Color.FromArgb(150, 163, 158);
+            }
+            else
+            {
+                Light = Color.FromArgb(13, 26, 23);
+                Card = Color.FromArgb(21, 38, 33);
+                Ink = Color.FromArgb(232, 241, 237);
+                Gray = Color.FromArgb(150, 172, 164);
+                Border = Color.FromArgb(40, 63, 56);
+                Tint = Color.FromArgb(30, 56, 48);
+                Outline = Accent;
+                Danger = Color.FromArgb(238, 98, 83);
+                DisabledFill = Color.FromArgb(30, 48, 42);
+                DisabledText = Color.FromArgb(98, 118, 111);
+            }
+        }
 
         public static Image Load(string name)
         {
@@ -31,6 +74,53 @@ namespace NexuraGuard
                 if (s == null) return null;
                 using (var bmp = new Bitmap(s)) return new Bitmap(bmp);
             }
+        }
+    }
+
+    /// <summary>Windows calls for the dark title bar and dark list/scrollbar styling.</summary>
+    static class Native
+    {
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr hwnd, string appName, string idList);
+
+        [DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        public static void DarkTitleBar(Form f, bool dark)
+        {
+            try
+            {
+                if (!f.IsHandleCreated) return;
+                int v = dark ? 1 : 0;
+                // 20 on Windows 10 2004+ and 11; 19 on the first builds that had it.
+                if (DwmSetWindowAttribute(f.Handle, 20, ref v, 4) != 0) DwmSetWindowAttribute(f.Handle, 19, ref v, 4);
+            }
+            catch { }
+        }
+
+        public static void ThemeControl(Control c, bool dark)
+        {
+            try
+            {
+                if (!c.IsHandleCreated) return;
+                string theme = c is ComboBox ? (dark ? "DarkMode_CFD" : "CFD") : (dark ? "DarkMode_Explorer" : "Explorer");
+                SetWindowTheme(c.Handle, theme, null);
+            }
+            catch { }
+        }
+
+        public static void ThemeListHeader(ListView lv, bool dark)
+        {
+            try
+            {
+                if (!lv.IsHandleCreated) return;
+                IntPtr header = SendMessage(lv.Handle, 0x101F, IntPtr.Zero, IntPtr.Zero); // LVM_GETHEADER
+                if (header != IntPtr.Zero) SetWindowTheme(header, dark ? "DarkMode_ItemsView" : "Explorer", null);
+            }
+            catch { }
         }
     }
 
@@ -66,26 +156,27 @@ namespace NexuraGuard
         {
             Graphics g = e.Graphics;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            g.Clear(Parent != null ? Parent.BackColor : Color.White);
+            g.Clear(Parent != null ? Parent.BackColor : Brand.Card);
 
             Color fill, text, border;
             if (!Enabled)
             {
-                fill = Color.FromArgb(236, 241, 238);
-                text = Color.FromArgb(150, 163, 158);
+                fill = Brand.DisabledFill;
+                text = Brand.DisabledText;
                 border = fill;
             }
             else if (Primary)
             {
                 fill = (hover || down) ? Brand.PrimaryHover : Brand.Primary;
                 text = Color.White;
-                border = fill;
+                border = Brand.Dark ? Brand.Accent : fill;
+                if (Brand.Dark && !(hover || down)) border = Brand.Primary;
             }
             else
             {
-                fill = (hover || down) ? Brand.Tint : Color.White;
-                text = Brand.Primary;
-                border = Brand.Primary;
+                fill = (hover || down) ? Brand.Tint : Brand.Card;
+                text = Brand.Outline;
+                border = Brand.Outline;
             }
 
             var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
@@ -99,12 +190,6 @@ namespace NexuraGuard
                 path.CloseFigure();
                 using (var b = new SolidBrush(fill)) g.FillPath(b, path);
                 using (var p = new Pen(border, 1f)) g.DrawPath(p, path);
-                if (Focused && ShowFocusCues && Enabled)
-                {
-                    var inner = new Rectangle(4, 4, Width - 8, Height - 8);
-                    using (var p = new Pen(Color.FromArgb(120, text), 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot })
-                        g.DrawRectangle(p, inner);
-                }
             }
             TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
@@ -116,15 +201,16 @@ namespace NexuraGuard
     {
         enum EmptyMode { Ready, Scanning, Clean }
 
-        Panel header, accentLine, body, toolbar, listHost, emptyPanel, statusPanel, logHost;
+        Panel header, accentLine, body, toolbar, gap, listHost, emptyPanel, statusPanel, logHost;
         PictureBox logo, emptyIcon;
         Label nexuraWord, guardWord, subtitle, emptyTitle, emptyHint, lblScope, status;
         LinkLabel site;
-        ComboBox lang, scope;
-        Button btnScan, btnClean, btnRestore, btnOpen;
+        ComboBox scope;
+        Button btnScan, btnClean, btnRestore, btnOpen, btnSettings;
         ListView list;
         ProgressBar bar;
         TextBox log;
+        ToolTip tip = new ToolTip();
 
         List<Finding> findings = new List<Finding>();
         bool populating;
@@ -135,12 +221,11 @@ namespace NexuraGuard
         /// <summary>Screen scale (1.0 at 96 DPI, 1.25 at 120 DPI). All pixel sizes go through S().</summary>
         float k = 1f;
 
-        static readonly int[] LangByIndex = { Strings.Uz, Strings.Ru, Strings.En };
-
         int S(int px) { return (int)Math.Round(px * k); }
 
         public MainForm()
         {
+            Brand.Apply(Settings.Dark);
             // The layout is computed by hand with S(), so WinForms' own autoscaling is off.
             AutoScaleMode = AutoScaleMode.None;
             using (Graphics g = CreateGraphics()) k = g.DpiX / 96f;
@@ -150,13 +235,26 @@ namespace NexuraGuard
             MinimumSize = new Size(S(820), S(600));
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9.5f);
-            BackColor = Brand.Light;
-            ForeColor = Brand.Ink;
             DoubleBuffered = true;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             BuildUi();
             ApplyLanguage();
+            ApplyTheme();
+            ApplyLayoutOptions();
             if (!IsAdmin()) AppendLog(Strings.T("need_admin"));
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Native.DarkTitleBar(this, Brand.Dark);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            ApplyTheme();
+            if (Settings.AutoScan) StartScan();
         }
 
         /// <summary>Dev helper for --shot: show the given findings as if a scan had just finished.</summary>
@@ -197,7 +295,6 @@ namespace NexuraGuard
             header = new Panel();
             header.Dock = DockStyle.Top;
             header.Height = S(84);
-            header.BackColor = Color.White;
 
             // Small Nexura logo: white "n" on its own green tile.
             logo = new PictureBox();
@@ -209,37 +306,37 @@ namespace NexuraGuard
             nexuraWord.Text = "Nexura";
             nexuraWord.AutoSize = true;
             nexuraWord.Font = new Font("Segoe UI Semibold", 17f);
-            nexuraWord.ForeColor = Brand.Ink;
             nexuraWord.Left = logo.Right + S(12); nexuraWord.Top = S(10);
             guardWord = new Label();
             guardWord.Text = "Guard";
             guardWord.AutoSize = true;
             guardWord.Font = new Font("Segoe UI Semibold", 17f);
-            guardWord.ForeColor = Brand.Primary;
             int nexuraWidth = TextRenderer.MeasureText("Nexura", nexuraWord.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
             guardWord.Left = nexuraWord.Left + nexuraWidth - S(4); guardWord.Top = S(10);
             subtitle = new Label();
             subtitle.AutoSize = true;
-            subtitle.ForeColor = Brand.Gray;
             subtitle.Font = new Font("Segoe UI", 9.5f);
             subtitle.Left = logo.Right + S(14); subtitle.Top = S(48);
 
             site = new LinkLabel();
             site.Text = "nexura.uz";
             site.AutoSize = true;
-            site.LinkColor = Brand.Primary;
-            site.ActiveLinkColor = Brand.PrimaryHover;
             site.LinkBehavior = LinkBehavior.HoverUnderline;
-            site.Top = S(14);
+            site.Top = S(16);
             site.LinkClicked += delegate { try { Process.Start("https://nexura.uz"); } catch { } };
-            lang = new ComboBox();
-            lang.DropDownStyle = ComboBoxStyle.DropDownList;
-            lang.Items.AddRange(new object[] { "O'zbekcha", "Русский", "English" });
-            lang.Width = S(124);
-            lang.Top = S(44);
-            lang.SelectedIndex = Array.IndexOf(LangByIndex, Strings.Lang);
-            lang.SelectedIndexChanged += delegate { Strings.Lang = LangByIndex[lang.SelectedIndex]; ApplyLanguage(); };
-            header.Controls.AddRange(new Control[] { logo, nexuraWord, guardWord, subtitle, site, lang });
+
+            // Gear button (Segoe MDL2 Assets glyph E713) opens the settings window.
+            var gear = new RoundButton();
+            gear.Font = new Font("Segoe MDL2 Assets", 13f);
+            gear.Text = "";
+            gear.Radius = S(10);
+            gear.Width = S(44);
+            gear.Height = S(38);
+            gear.Top = S(38);
+            gear.Click += delegate { OpenSettings(); };
+            btnSettings = gear;
+            tip.SetToolTip(gear, "");
+            header.Controls.AddRange(new Control[] { logo, nexuraWord, guardWord, subtitle, site, gear });
             header.Resize += delegate { PlaceHeaderRight(); };
 
             accentLine = new Panel();
@@ -251,7 +348,6 @@ namespace NexuraGuard
             toolbar = new Panel();
             toolbar.Dock = DockStyle.Top;
             toolbar.Height = S(116);
-            toolbar.BackColor = Color.White;
             toolbar.Paint += PaintBorder;
 
             btnScan = MakeButton(true);
@@ -270,7 +366,6 @@ namespace NexuraGuard
 
             lblScope = new Label();
             lblScope.AutoSize = true;
-            lblScope.ForeColor = Brand.Gray;
             lblScope.Left = S(18); lblScope.Top = S(76);
             scope = new ComboBox();
             scope.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -282,7 +377,6 @@ namespace NexuraGuard
             // --- list card with empty state on top ---
             listHost = new Panel();
             listHost.Dock = DockStyle.Fill;
-            listHost.BackColor = Color.White;
             listHost.Padding = new Padding(1);
             listHost.Paint += PaintBorder;
 
@@ -293,7 +387,6 @@ namespace NexuraGuard
             list.FullRowSelect = true;
             list.ShowGroups = true;
             list.HideSelection = false;
-            list.BackColor = Color.White;
             list.BorderStyle = BorderStyle.None;
             list.Font = new Font("Segoe UI", 9.5f);
             var rowHeight = new ImageList();
@@ -302,6 +395,18 @@ namespace NexuraGuard
             list.Columns.Add("", S(400));
             list.Columns.Add("", S(400));
             list.Columns.Add("", S(100));
+            // Owner-drawn only so the column header follows the theme; rows and check boxes use the default look.
+            list.OwnerDraw = true;
+            list.DrawColumnHeader += delegate (object s, DrawListViewColumnHeaderEventArgs e)
+            {
+                using (var b = new SolidBrush(Brand.Dark ? Brand.Tint : Brand.Light)) e.Graphics.FillRectangle(b, e.Bounds);
+                using (var p = new Pen(Brand.Border)) e.Graphics.DrawLine(p, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+                var r = new Rectangle(e.Bounds.Left + S(6), e.Bounds.Top, e.Bounds.Width - S(8), e.Bounds.Height);
+                TextRenderer.DrawText(e.Graphics, e.Header.Text, list.Font, r, Brand.Ink,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            };
+            list.DrawItem += delegate (object s, DrawListViewItemEventArgs e) { e.DrawDefault = true; };
+            list.DrawSubItem += delegate (object s, DrawListViewSubItemEventArgs e) { e.DrawDefault = true; };
             list.Resize += delegate { FitColumns(); };
             list.ItemCheck += OnItemCheck;
             list.ItemChecked += delegate { UpdateButtons(); };
@@ -310,7 +415,6 @@ namespace NexuraGuard
 
             emptyPanel = new Panel();
             emptyPanel.Dock = DockStyle.Fill;
-            emptyPanel.BackColor = Color.White;
             emptyIcon = new PictureBox();
             emptyIcon.Image = Brand.Load("icon-192.png");
             emptyIcon.SizeMode = PictureBoxSizeMode.Zoom;
@@ -319,12 +423,10 @@ namespace NexuraGuard
             emptyTitle.AutoSize = false;
             emptyTitle.TextAlign = ContentAlignment.MiddleCenter;
             emptyTitle.Font = new Font("Segoe UI Semibold", 15f);
-            emptyTitle.ForeColor = Brand.Ink;
             emptyTitle.Height = S(40);
             emptyHint = new Label();
             emptyHint.AutoSize = false;
             emptyHint.TextAlign = ContentAlignment.TopCenter;
-            emptyHint.ForeColor = Brand.Gray;
             emptyHint.Height = S(56);
             emptyPanel.Controls.AddRange(new Control[] { emptyIcon, emptyTitle, emptyHint });
             emptyPanel.Resize += delegate { PlaceEmpty(); };
@@ -333,10 +435,9 @@ namespace NexuraGuard
             listHost.Controls.Add(list);
             emptyPanel.BringToFront();
 
-            var gap = new Panel();
+            gap = new Panel();
             gap.Dock = DockStyle.Top;
             gap.Height = S(12);
-            gap.BackColor = Brand.Light;
 
             body = new Panel();
             body.Dock = DockStyle.Fill;
@@ -351,8 +452,6 @@ namespace NexuraGuard
             log.Multiline = true;
             log.ReadOnly = true;
             log.ScrollBars = ScrollBars.Vertical;
-            log.BackColor = Color.White;
-            log.ForeColor = Brand.Gray;
             log.BorderStyle = BorderStyle.FixedSingle;
             log.Font = new Font("Consolas", 9f);
             logHost = new Panel();
@@ -364,7 +463,6 @@ namespace NexuraGuard
             statusPanel = new Panel();
             statusPanel.Dock = DockStyle.Bottom;
             statusPanel.Height = S(42);
-            statusPanel.BackColor = Color.White;
             statusPanel.Padding = new Padding(S(18), S(10), S(16), S(10));
             statusPanel.Paint += delegate (object s, PaintEventArgs e)
             {
@@ -376,7 +474,6 @@ namespace NexuraGuard
             bar.Style = ProgressBarStyle.Blocks;
             status = new Label();
             status.Dock = DockStyle.Fill;
-            status.ForeColor = Brand.Gray;
             status.TextAlign = ContentAlignment.MiddleLeft;
             status.AutoEllipsis = true;
             statusPanel.Controls.Add(status);
@@ -406,7 +503,7 @@ namespace NexuraGuard
 
         void PlaceHeaderRight()
         {
-            lang.Left = header.ClientSize.Width - lang.Width - S(24);
+            btnSettings.Left = header.ClientSize.Width - btnSettings.Width - S(22);
             site.Left = header.ClientSize.Width - site.Width - S(26);
         }
 
@@ -418,7 +515,7 @@ namespace NexuraGuard
 
         void FitColumns()
         {
-            int w = list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - S(4);
+            int w = list.ClientSize.Width - 1; // fill the whole header so no bare strip is left on the right
             if (w < S(300)) return;
             int conf = S(100);
             list.Columns[2].Width = conf;
@@ -449,6 +546,72 @@ namespace NexuraGuard
             return b;
         }
 
+        // ---------- theme and options ----------
+
+        /// <summary>Paint every control with the current (light or dark) palette.</summary>
+        public void ApplyTheme()
+        {
+            SuspendLayout();
+            BackColor = Brand.Light;
+            ForeColor = Brand.Ink;
+            header.BackColor = Brand.Card;
+            nexuraWord.ForeColor = Brand.Ink;
+            guardWord.ForeColor = Brand.Dark ? Brand.Accent : Brand.Primary;
+            subtitle.ForeColor = Brand.Gray;
+            site.LinkColor = Brand.Dark ? Brand.Accent : Brand.Primary;
+            site.ActiveLinkColor = Brand.Dark ? Color.White : Brand.PrimaryHover;
+            toolbar.BackColor = Brand.Card;
+            lblScope.ForeColor = Brand.Gray;
+            scope.FlatStyle = FlatStyle.Standard;
+            scope.BackColor = Brand.Dark ? Brand.Tint : SystemColors.Window;
+            scope.ForeColor = Brand.Dark ? Brand.Ink : SystemColors.WindowText;
+            gap.BackColor = Brand.Light;
+            body.BackColor = Brand.Light;
+            listHost.BackColor = Brand.Card;
+            list.BackColor = Brand.Card;
+            list.ForeColor = Brand.Ink;
+            emptyPanel.BackColor = Brand.Card;
+            emptyTitle.ForeColor = Brand.Ink;
+            emptyHint.ForeColor = Brand.Gray;
+            logHost.BackColor = Brand.Light;
+            log.BackColor = Brand.Card;
+            log.ForeColor = Brand.Gray;
+            statusPanel.BackColor = Brand.Card;
+            status.ForeColor = Brand.Gray;
+            ResumeLayout(true);
+
+            Native.DarkTitleBar(this, Brand.Dark);
+            Native.ThemeControl(list, Brand.Dark);
+            Native.ThemeListHeader(list, Brand.Dark);
+            Native.ThemeControl(log, Brand.Dark);
+            Native.ThemeControl(scope, Brand.Dark);
+            Render();
+            Invalidate(true);
+            foreach (Control c in new Control[] { btnScan, btnClean, btnRestore, btnOpen, btnSettings }) c.Invalidate();
+        }
+
+        /// <summary>Show or hide the log panel, as set in the settings.</summary>
+        public void ApplyLayoutOptions()
+        {
+            logHost.Visible = Settings.ShowLog;
+        }
+
+        void OpenSettings()
+        {
+            using (var dlg = new SettingsForm(this))
+                dlg.ShowDialog(this);
+        }
+
+        /// <summary>Called by the settings window after any change.</summary>
+        public void OnSettingsChanged()
+        {
+            Brand.Apply(Settings.Dark);
+            ApplyLanguage();
+            ApplyTheme();
+            ApplyLayoutOptions();
+            Settings.Save();
+        }
+
         // ---------- text ----------
 
         void ApplyLanguage()
@@ -457,6 +620,7 @@ namespace NexuraGuard
             btnScan.Text = Strings.T("btn_scan");
             btnRestore.Text = Strings.T("btn_restore");
             btnOpen.Text = Strings.T("btn_open");
+            tip.SetToolTip(btnSettings, Strings.T("tip_settings"));
             list.Columns[0].Text = Strings.T("col_item");
             list.Columns[1].Text = Strings.T("col_reason");
             list.Columns[2].Text = Strings.T("col_conf");
@@ -564,6 +728,7 @@ namespace NexuraGuard
 
         void Render()
         {
+            if (list == null) return;
             populating = true;
             list.BeginUpdate();
             list.Items.Clear();
@@ -617,7 +782,7 @@ namespace NexuraGuard
             btnClean.Enabled = !busy && n > 0;
             btnRestore.Enabled = !busy;
             btnOpen.Enabled = !busy && list.SelectedItems.Count == 1 && CanOpen(list.SelectedItems[0].Tag as Finding);
-            lang.Enabled = !busy;
+            btnSettings.Enabled = !busy;
             scope.Enabled = !busy;
         }
 

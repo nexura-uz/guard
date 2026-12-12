@@ -10,6 +10,7 @@ namespace NexuraGuard
         [STAThread]
         static int Main(string[] args)
         {
+            Settings.Load();
             if (args.Length >= 2 && args[0] == "--scan") return Headless(args);
             if (args.Length >= 2 && args[0] == "--shot") return Shot(args);
             if (args.Length >= 3 && args[0] == "--restore" && args[1] == "--quarantine") return HeadlessRestore(args[2]);
@@ -27,9 +28,12 @@ namespace NexuraGuard
         static int Shot(string[] args)
         {
             string root = null;
+            bool shotSettings = false;
             for (int i = 2; i + 1 < args.Length; i++)
             {
                 if (args[i] == "--root") root = args[i + 1];
+                else if (args[i] == "--theme") { Settings.Dark = args[i + 1] == "dark"; Brand.Apply(Settings.Dark); }
+                else if (args[i] == "--settings") shotSettings = args[i + 1] == "1";
                 else if (args[i] == "--lang") Strings.Lang = args[i + 1] == "ru" ? Strings.Ru : args[i + 1] == "en" ? Strings.En : Strings.Uz;
             }
             Application.EnableVisualStyles();
@@ -40,11 +44,15 @@ namespace NexuraGuard
                 Application.DoEvents();
                 if (root != null) f.DebugShowFindings(new Scanner().ScanRoot(root));
                 Application.DoEvents();
-                using (var bmp = new System.Drawing.Bitmap(f.Width, f.Height))
+                Form target = f;
+                SettingsForm sf = null;
+                if (shotSettings) { sf = new SettingsForm(f); sf.Show(); Application.DoEvents(); target = sf; }
+                using (var bmp = new System.Drawing.Bitmap(target.Width, target.Height))
                 {
-                    f.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, f.Width, f.Height));
+                    target.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, target.Width, target.Height));
                     bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
                 }
+                if (sf != null) sf.Dispose();
             }
             return 0;
         }
