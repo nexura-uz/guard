@@ -77,6 +77,12 @@ namespace NexuraGuard
             A("empty_scanning_t", "Scanning...", "Tekshirilmoqda...", "Идёт проверка...");
             A("empty_none_t", "All clean", "Hammasi toza", "Всё чисто");
             A("lbl_scope", "What to scan:", "Nimani tekshirish:", "Что проверять:");
+            A("sc_pc", "Computer", "Kompyuter", "Компьютер");
+            A("sc_usb", "Flash drive", "Fleshka", "Флешка");
+            A("sc_both", "Both", "Ikkalasi", "Оба");
+            A("usb_none", "No flash drive plugged in", "Fleshka ulanmagan", "Флешка не подключена");
+            A("usb_found", "Found:", "Topildi:", "Найдено:");
+            A("scan_usb", "Scanning flash drives...", "Fleshkalar tekshirilmoqda...", "Проверка флешек...");
             A("scope_all", "PC + all USB drives", "Kompyuter + barcha fleshkalar", "Компьютер + все флешки");
             A("scope_pc", "PC only", "Faqat kompyuter", "Только компьютер");
             A("scope_drive", "Only drive {0} ({1})", "Faqat {0} disk ({1})", "Только диск {0} ({1})");

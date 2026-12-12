@@ -205,7 +205,11 @@ namespace NexuraGuard
         PictureBox logo, emptyIcon;
         Label nexuraWord, guardWord, subtitle, emptyTitle, emptyHint, lblScope, status;
         LinkLabel site;
-        ComboBox scope;
+        // What to scan: three toggles. The two that include a flash drive are grayed out while none is plugged in.
+        RoundButton bPc, bUsb, bBoth;
+        Label usbInfo;
+        ScanMode scopeMode = ScanMode.All;
+        bool usbPresent;
         Button btnScan, btnClean, btnRestore, btnOpen, btnSettings;
         ListView list;
         ProgressBar bar;
@@ -367,11 +371,12 @@ namespace NexuraGuard
             lblScope = new Label();
             lblScope.AutoSize = true;
             lblScope.Left = S(18); lblScope.Top = S(76);
-            scope = new ComboBox();
-            scope.DropDownStyle = ComboBoxStyle.DropDownList;
-            scope.Top = S(72);
-            scope.DropDown += delegate { RefreshScopes(); };
-            toolbar.Controls.AddRange(new Control[] { btnScan, btnClean, btnRestore, btnOpen, lblScope, scope });
+            bPc = MakeScopeButton(ScanMode.PcOnly);
+            bUsb = MakeScopeButton(ScanMode.UsbOnly);
+            bBoth = MakeScopeButton(ScanMode.All);
+            usbInfo = new Label();
+            usbInfo.AutoSize = true;
+            toolbar.Controls.AddRange(new Control[] { btnScan, btnClean, btnRestore, btnOpen, lblScope, bPc, bUsb, bBoth, usbInfo });
             toolbar.Resize += delegate { PlaceScope(); };
 
             // --- list card with empty state on top ---
@@ -509,8 +514,14 @@ namespace NexuraGuard
 
         void PlaceScope()
         {
-            scope.Left = lblScope.Right + S(10);
-            scope.Width = Math.Max(S(220), toolbar.ClientSize.Width - scope.Left - S(16));
+            lblScope.Top = S(76);
+            int x = lblScope.Right + S(10);
+            foreach (RoundButton b in new[] { bPc, bUsb, bBoth })
+            {
+                b.Left = x; b.Top = S(68);
+                x = b.Right + S(8);
+            }
+            usbInfo.Left = x + S(8); usbInfo.Top = S(77);
         }
 
         void FitColumns()
@@ -562,9 +573,8 @@ namespace NexuraGuard
             site.ActiveLinkColor = Brand.Dark ? Color.White : Brand.PrimaryHover;
             toolbar.BackColor = Brand.Card;
             lblScope.ForeColor = Brand.Gray;
-            scope.FlatStyle = FlatStyle.Standard;
-            scope.BackColor = Brand.Dark ? Brand.Tint : SystemColors.Window;
-            scope.ForeColor = Brand.Dark ? Brand.Ink : SystemColors.WindowText;
+            usbInfo.ForeColor = Brand.Gray;
+            foreach (RoundButton b in new[] { bPc, bUsb, bBoth }) b.Invalidate();
             gap.BackColor = Brand.Light;
             body.BackColor = Brand.Light;
             listHost.BackColor = Brand.Card;
@@ -584,7 +594,6 @@ namespace NexuraGuard
             Native.ThemeControl(list, Brand.Dark);
             Native.ThemeListHeader(list, Brand.Dark);
             Native.ThemeControl(log, Brand.Dark);
-            Native.ThemeControl(scope, Brand.Dark);
             Render();
             Invalidate(true);
             foreach (Control c in new Control[] { btnScan, btnClean, btnRestore, btnOpen, btnSettings }) c.Invalidate();
@@ -625,8 +634,11 @@ namespace NexuraGuard
             list.Columns[1].Text = Strings.T("col_reason");
             list.Columns[2].Text = Strings.T("col_conf");
             lblScope.Text = Strings.T("lbl_scope");
-            PlaceScope();
+            bPc.Text = Strings.T("sc_pc");
+            bUsb.Text = Strings.T("sc_usb");
+            bBoth.Text = Strings.T("sc_both");
             RefreshScopes();
+            PlaceScope();
             PlaceHeaderRight();
             Render();
             UpdateButtons();
@@ -667,49 +679,59 @@ namespace NexuraGuard
 
         void AppendLog(string s) { log.AppendText(s + Environment.NewLine); }
 
-        sealed class ScopeChoice
+        RoundButton MakeScopeButton(ScanMode mode)
         {
-            public ScanMode Mode;
-            public string Root;
-            public string Text;
-            public override string ToString() { return Text; }
+            var b = new RoundButton();
+            b.Radius = S(10);
+            b.Width = S(128);
+            b.Height = S(36);
+            b.Font = new Font("Segoe UI Semibold", 9.5f);
+            b.Click += delegate { scopeMode = mode; UpdateScopeButtons(); };
+            return b;
         }
 
-        /// <summary>Fill the "what to scan" list: PC + all USB, PC only, and each ready non-system drive.</summary>
+        /// <summary>Highlight the chosen scope and gray out the flash-drive ones when no drive is plugged in.</summary>
+        void UpdateScopeButtons()
+        {
+            bPc.Primary = scopeMode == ScanMode.PcOnly;
+            bUsb.Primary = scopeMode == ScanMode.UsbOnly;
+            bBoth.Primary = scopeMode == ScanMode.All;
+            bPc.Enabled = !busy;
+            bUsb.Enabled = !busy && usbPresent;
+            bBoth.Enabled = !busy && usbPresent;
+            foreach (RoundButton b in new[] { bPc, bUsb, bBoth }) b.Invalidate();
+        }
+
+        /// <summary>Look for plugged-in flash drives; called at start, on language change and when Windows reports a device change.</summary>
         void RefreshScopes()
         {
-            ScopeChoice cur = scope.SelectedItem as ScopeChoice;
-            ScanMode keepMode = cur != null ? cur.Mode : ScanMode.All;
-            string keepRoot = cur != null ? cur.Root : null;
-
-            scope.Items.Clear();
-            scope.Items.Add(new ScopeChoice { Mode = ScanMode.All, Text = Strings.T("scope_all") });
-            scope.Items.Add(new ScopeChoice { Mode = ScanMode.PcOnly, Text = Strings.T("scope_pc") });
+            var names = new List<string>();
             foreach (DriveInfo d in DriveInfo.GetDrives())
             {
                 try
                 {
-                    if (d.DriveType != DriveType.Removable && d.DriveType != DriveType.Fixed) continue;
-                    if (!d.IsReady || Scanner.IsSystemDrive(d.Name)) continue;
-                    string kind = Strings.T(d.DriveType == DriveType.Removable ? "scope_usb" : "scope_disk");
-                    string label = string.IsNullOrEmpty(d.VolumeLabel) ? "" : d.VolumeLabel + ", ";
-                    string size = (d.TotalSize / (1024L * 1024 * 1024)) + " GB";
-                    scope.Items.Add(new ScopeChoice
-                    {
-                        Mode = ScanMode.Drive,
-                        Root = d.Name,
-                        Text = Strings.F("scope_drive", d.Name.TrimEnd('\\'), label + kind + ", " + size)
-                    });
+                    if (d.DriveType != DriveType.Removable || !d.IsReady) continue;
+                    string label = string.IsNullOrEmpty(d.VolumeLabel) ? "" : " " + d.VolumeLabel;
+                    names.Add(d.Name.TrimEnd('\\') + label + " (" + Math.Max(1, d.TotalSize / (1024L * 1024 * 1024)) + " GB)");
                 }
                 catch { }
             }
-            int pick = 0;
-            for (int i = 0; i < scope.Items.Count; i++)
-            {
-                var c = (ScopeChoice)scope.Items[i];
-                if (c.Mode == keepMode && string.Equals(c.Root, keepRoot, StringComparison.OrdinalIgnoreCase)) { pick = i; break; }
-            }
-            scope.SelectedIndex = pick;
+            bool had = usbPresent;
+            usbPresent = names.Count > 0;
+            usbInfo.Text = usbPresent ? Strings.T("usb_found") + " " + string.Join(", ", names.ToArray()) : Strings.T("usb_none");
+            // Nothing plugged in: only the PC can be scanned. A drive appearing switches to "both" (the safe default).
+            if (!usbPresent) scopeMode = ScanMode.PcOnly;
+            else if (!had && scopeMode == ScanMode.PcOnly) scopeMode = ScanMode.All;
+            UpdateScopeButtons();
+        }
+
+        const int WM_DEVICECHANGE = 0x0219;
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == WM_DEVICECHANGE && IsHandleCreated && !busy)
+                BeginInvoke(new Action(delegate { RefreshScopes(); PlaceScope(); }));
         }
 
         // ---------- list ----------
@@ -783,7 +805,7 @@ namespace NexuraGuard
             btnRestore.Enabled = !busy;
             btnOpen.Enabled = !busy && list.SelectedItems.Count == 1 && CanOpen(list.SelectedItems[0].Tag as Finding);
             btnSettings.Enabled = !busy;
-            scope.Enabled = !busy;
+            if (bPc != null) UpdateScopeButtons();
         }
 
         void SetBusy(bool b)
@@ -835,10 +857,10 @@ namespace NexuraGuard
 
         void StartScan()
         {
-            ScopeChoice choice = scope.SelectedItem as ScopeChoice;
-            ScanMode mode = choice != null ? choice.Mode : ScanMode.All;
-            string root = choice != null ? choice.Root : null;
-            string first = mode == ScanMode.Drive ? Strings.F("scan_drive", root) : Strings.T("scan_pc");
+            RefreshScopes();
+            ScanMode mode = scopeMode;
+            string root = null;
+            string first = Strings.T(mode == ScanMode.UsbOnly ? "scan_usb" : "scan_pc");
             SetBusy(true);
             emptyMode = EmptyMode.Scanning;
             emptyHintOverride = first;

@@ -5,7 +5,7 @@ namespace NexuraGuard
     public enum Category { Process, Startup, Task, PcFile, Usb }
 
     /// <summary>What a scan covers.</summary>
-    public enum ScanMode { All, PcOnly, Drive }
+    public enum ScanMode { All, PcOnly, UsbOnly, Drive }
 
     public enum FindingKind
     {

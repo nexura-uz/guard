@@ -55,6 +55,12 @@ namespace NexuraGuard
                 ScanDrive(driveRoot);
                 return Finish();
             }
+            if (mode == ScanMode.UsbOnly)
+            {
+                // Flash drives only: no PC checks at all.
+                ScanRemovableDrives();
+                return Finish();
+            }
             Say(Strings.T("scan_pc"));
             ScanProcesses();
             ScanRegistry();
@@ -63,15 +69,20 @@ namespace NexuraGuard
             ScanPcFiles();
             if (mode == ScanMode.All)
             {
-                foreach (DriveInfo d in DriveInfo.GetDrives())
-                {
-                    bool ok = false;
-                    try { ok = d.DriveType == DriveType.Removable && d.IsReady; } catch { }
-                    if (ok) ScanDrive(d.RootDirectory.FullName);
-                }
+                ScanRemovableDrives();
             }
             ScanExplorer();
             return Finish();
+        }
+
+        void ScanRemovableDrives()
+        {
+            foreach (DriveInfo d in DriveInfo.GetDrives())
+            {
+                bool ok = false;
+                try { ok = d.DriveType == DriveType.Removable && d.IsReady; } catch { }
+                if (ok) ScanDrive(d.RootDirectory.FullName);
+            }
         }
 
         public static bool IsSystemDrive(string root)
