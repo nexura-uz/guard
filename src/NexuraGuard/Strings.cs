@@ -68,6 +68,9 @@ namespace NexuraGuard
             A("set_about", "Nexura Guard {0} - free tool from Nexura",
                 "Nexura Guard {0} - Nexura'ning bepul dasturi",
                 "Nexura Guard {0} - бесплатная программа от Nexura");
+            A("set_shortcut", "Create desktop shortcut", "Ish stoliga yorliq chiqarish", "Создать ярлык на рабочем столе");
+            A("shortcut_done", "Shortcut created:\n{0}", "Yorliq yaratildi:\n{0}", "Ярлык создан:\n{0}");
+            A("shortcut_fail", "Could not create the shortcut.", "Yorliqni yaratib bo'lmadi.", "Не удалось создать ярлык.");
             A("btn_close", "Close", "Yopish", "Закрыть");
             A("tip_settings", "Settings", "Sozlamalar", "Настройки");
             A("empty_ready_t", "Ready to scan", "Tekshirishga tayyor", "Готово к проверке");
