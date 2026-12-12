@@ -11,11 +11,41 @@ namespace NexuraGuard
         static int Main(string[] args)
         {
             if (args.Length >= 2 && args[0] == "--scan") return Headless(args);
+            if (args.Length >= 2 && args[0] == "--shot") return Shot(args);
             if (args.Length >= 3 && args[0] == "--restore" && args[1] == "--quarantine") return HeadlessRestore(args[2]);
 
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
+            return 0;
+        }
+
+        /// <summary>
+        /// Dev mode: NexuraGuard.exe --shot FILE.png [--lang uz|ru|en] [--root FOLDER]
+        /// Saves a picture of the window (optionally with the findings of a folder standing in for a drive).
+        /// </summary>
+        static int Shot(string[] args)
+        {
+            string root = null;
+            for (int i = 2; i + 1 < args.Length; i++)
+            {
+                if (args[i] == "--root") root = args[i + 1];
+                else if (args[i] == "--lang") Strings.Lang = args[i + 1] == "ru" ? Strings.Ru : args[i + 1] == "en" ? Strings.En : Strings.Uz;
+            }
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            using (var f = new MainForm())
+            {
+                f.Show();
+                Application.DoEvents();
+                if (root != null) f.DebugShowFindings(new Scanner().ScanRoot(root));
+                Application.DoEvents();
+                using (var bmp = new System.Drawing.Bitmap(f.Width, f.Height))
+                {
+                    f.DrawToBitmap(bmp, new System.Drawing.Rectangle(0, 0, f.Width, f.Height));
+                    bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+                }
+            }
             return 0;
         }
 

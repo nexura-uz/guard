@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
 using System.Security.Principal;
@@ -54,29 +53,59 @@ namespace NexuraGuard
         EmptyMode emptyMode = EmptyMode.Ready;
         string emptyHintOverride;
 
+        /// <summary>Screen scale (1.0 at 96 DPI, 1.25 at 120 DPI). All pixel sizes go through S().</summary>
+        float k = 1f;
+
         static readonly int[] LangByIndex = { Strings.Uz, Strings.Ru, Strings.En };
+
+        int S(int px) { return (int)Math.Round(px * k); }
 
         public MainForm()
         {
-            AutoScaleDimensions = new SizeF(96f, 96f);
-            AutoScaleMode = AutoScaleMode.Dpi;
+            // The layout is computed by hand with S(), so WinForms' own autoscaling is off.
+            AutoScaleMode = AutoScaleMode.None;
+            using (Graphics g = CreateGraphics()) k = g.DpiX / 96f;
             Text = "Nexura Guard";
-            ClientSize = new Size(1000, 720);
-            MinimumSize = new Size(820, 600);
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            ClientSize = new Size(Math.Min(S(1000), wa.Width - 60), Math.Min(S(720), wa.Height - 90));
+            MinimumSize = new Size(S(820), S(600));
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9.5f);
             BackColor = Brand.Light;
             ForeColor = Brand.Ink;
+            DoubleBuffered = true;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             BuildUi();
             ApplyLanguage();
             if (!IsAdmin()) AppendLog(Strings.T("need_admin"));
         }
 
+        /// <summary>Dev helper for --shot: show the given findings as if a scan had just finished.</summary>
+        public void DebugShowFindings(List<Finding> items)
+        {
+            findings = items;
+            emptyMode = EmptyMode.Clean;
+            Render();
+            UpdateButtons();
+            ShowState();
+        }
+
         static bool IsAdmin()
         {
             try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); }
             catch { return false; }
+        }
+
+        /// <summary>Stops the flicker: turns on double buffering for a control and everything inside it.</summary>
+        static void Buffer(Control c)
+        {
+            try
+            {
+                PropertyInfo p = typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (p != null) p.SetValue(c, true, null);
+            }
+            catch { }
+            foreach (Control child in c.Controls) Buffer(child);
         }
 
         // ---------- layout ----------
@@ -88,33 +117,33 @@ namespace NexuraGuard
             // --- header ---
             header = new Panel();
             header.Dock = DockStyle.Top;
-            header.Height = 84;
+            header.Height = S(84);
             header.BackColor = Color.White;
 
             // Small Nexura logo: white "n" on its own green tile.
             logo = new PictureBox();
             logo.Image = Brand.Load("icon-192.png");
             logo.SizeMode = PictureBoxSizeMode.Zoom;
-            logo.Size = new Size(52, 52);
-            logo.Left = 20; logo.Top = 16;
+            logo.Size = new Size(S(52), S(52));
+            logo.Left = S(20); logo.Top = S(16);
             nexuraWord = new Label();
             nexuraWord.Text = "Nexura";
             nexuraWord.AutoSize = true;
             nexuraWord.Font = new Font("Segoe UI Semibold", 17f);
             nexuraWord.ForeColor = Brand.Ink;
-            nexuraWord.Left = logo.Right + 12; nexuraWord.Top = 12;
+            nexuraWord.Left = logo.Right + S(12); nexuraWord.Top = S(10);
             guardWord = new Label();
             guardWord.Text = "Guard";
             guardWord.AutoSize = true;
             guardWord.Font = new Font("Segoe UI Semibold", 17f);
             guardWord.ForeColor = Brand.Primary;
             int nexuraWidth = TextRenderer.MeasureText("Nexura", nexuraWord.Font, Size.Empty, TextFormatFlags.NoPadding).Width;
-            guardWord.Left = nexuraWord.Left + nexuraWidth - 6; guardWord.Top = 12;
+            guardWord.Left = nexuraWord.Left + nexuraWidth - S(4); guardWord.Top = S(10);
             subtitle = new Label();
             subtitle.AutoSize = true;
             subtitle.ForeColor = Brand.Gray;
             subtitle.Font = new Font("Segoe UI", 9.5f);
-            subtitle.Left = logo.Right + 14; subtitle.Top = 48;
+            subtitle.Left = logo.Right + S(14); subtitle.Top = S(48);
 
             site = new LinkLabel();
             site.Text = "nexura.uz";
@@ -122,13 +151,13 @@ namespace NexuraGuard
             site.LinkColor = Brand.Primary;
             site.ActiveLinkColor = Brand.PrimaryHover;
             site.LinkBehavior = LinkBehavior.HoverUnderline;
-            site.Top = 16;
+            site.Top = S(14);
             site.LinkClicked += delegate { try { Process.Start("https://nexura.uz"); } catch { } };
             lang = new ComboBox();
             lang.DropDownStyle = ComboBoxStyle.DropDownList;
             lang.Items.AddRange(new object[] { "O'zbekcha", "Русский", "English" });
-            lang.Width = 120;
-            lang.Top = 44;
+            lang.Width = S(124);
+            lang.Top = S(44);
             lang.SelectedIndex = Array.IndexOf(LangByIndex, Strings.Lang);
             lang.SelectedIndexChanged += delegate { Strings.Lang = LangByIndex[lang.SelectedIndex]; ApplyLanguage(); };
             header.Controls.AddRange(new Control[] { logo, nexuraWord, guardWord, subtitle, site, lang });
@@ -136,13 +165,13 @@ namespace NexuraGuard
 
             accentLine = new Panel();
             accentLine.Dock = DockStyle.Top;
-            accentLine.Height = 3;
+            accentLine.Height = S(3);
             accentLine.BackColor = Brand.Accent;
 
             // --- toolbar card ---
             toolbar = new Panel();
             toolbar.Dock = DockStyle.Top;
-            toolbar.Height = 112;
+            toolbar.Height = S(116);
             toolbar.BackColor = Color.White;
             toolbar.Paint += PaintBorder;
 
@@ -150,11 +179,11 @@ namespace NexuraGuard
             btnClean = MakeButton(true);
             btnRestore = MakeButton(false);
             btnOpen = MakeButton(false);
-            btnScan.Left = 16; btnScan.Top = 16;
-            btnClean.Left = btnScan.Right + 10; btnClean.Top = 16;
-            btnRestore.Left = btnClean.Right + 10; btnRestore.Top = 16;
-            btnOpen.Width = 160;
-            btnOpen.Left = btnRestore.Right + 10; btnOpen.Top = 16;
+            btnOpen.Width = S(170);
+            btnScan.Left = S(16); btnScan.Top = S(16);
+            btnClean.Left = btnScan.Right + S(10); btnClean.Top = S(16);
+            btnRestore.Left = btnClean.Right + S(10); btnRestore.Top = S(16);
+            btnOpen.Left = btnRestore.Right + S(10); btnOpen.Top = S(16);
             btnScan.Click += delegate { StartScan(); };
             btnClean.Click += delegate { StartClean(); };
             btnRestore.Click += delegate { StartRestore(); };
@@ -163,10 +192,10 @@ namespace NexuraGuard
             lblScope = new Label();
             lblScope.AutoSize = true;
             lblScope.ForeColor = Brand.Gray;
-            lblScope.Left = 18; lblScope.Top = 72;
+            lblScope.Left = S(18); lblScope.Top = S(76);
             scope = new ComboBox();
             scope.DropDownStyle = ComboBoxStyle.DropDownList;
-            scope.Top = 68;
+            scope.Top = S(72);
             scope.DropDown += delegate { RefreshScopes(); };
             toolbar.Controls.AddRange(new Control[] { btnScan, btnClean, btnRestore, btnOpen, lblScope, scope });
             toolbar.Resize += delegate { PlaceScope(); };
@@ -189,11 +218,11 @@ namespace NexuraGuard
             list.BorderStyle = BorderStyle.None;
             list.Font = new Font("Segoe UI", 9.5f);
             var rowHeight = new ImageList();
-            rowHeight.ImageSize = new Size(1, 30);
+            rowHeight.ImageSize = new Size(1, S(30));
             list.SmallImageList = rowHeight;
-            list.Columns.Add("", 400);
-            list.Columns.Add("", 400);
-            list.Columns.Add("", 90);
+            list.Columns.Add("", S(400));
+            list.Columns.Add("", S(400));
+            list.Columns.Add("", S(100));
             list.Resize += delegate { FitColumns(); };
             list.ItemCheck += OnItemCheck;
             list.ItemChecked += delegate { UpdateButtons(); };
@@ -206,18 +235,18 @@ namespace NexuraGuard
             emptyIcon = new PictureBox();
             emptyIcon.Image = Brand.Load("icon-192.png");
             emptyIcon.SizeMode = PictureBoxSizeMode.Zoom;
-            emptyIcon.Size = new Size(84, 84);
+            emptyIcon.Size = new Size(S(84), S(84));
             emptyTitle = new Label();
             emptyTitle.AutoSize = false;
             emptyTitle.TextAlign = ContentAlignment.MiddleCenter;
             emptyTitle.Font = new Font("Segoe UI Semibold", 15f);
             emptyTitle.ForeColor = Brand.Ink;
-            emptyTitle.Height = 34;
+            emptyTitle.Height = S(40);
             emptyHint = new Label();
             emptyHint.AutoSize = false;
             emptyHint.TextAlign = ContentAlignment.TopCenter;
             emptyHint.ForeColor = Brand.Gray;
-            emptyHint.Height = 48;
+            emptyHint.Height = S(56);
             emptyPanel.Controls.AddRange(new Control[] { emptyIcon, emptyTitle, emptyHint });
             emptyPanel.Resize += delegate { PlaceEmpty(); };
 
@@ -227,12 +256,12 @@ namespace NexuraGuard
 
             var gap = new Panel();
             gap.Dock = DockStyle.Top;
-            gap.Height = 12;
+            gap.Height = S(12);
             gap.BackColor = Brand.Light;
 
             body = new Panel();
             body.Dock = DockStyle.Fill;
-            body.Padding = new Padding(16, 16, 16, 8);
+            body.Padding = new Padding(S(16), S(16), S(16), S(8));
             body.Controls.Add(listHost);
             body.Controls.Add(gap);
             body.Controls.Add(toolbar);
@@ -246,30 +275,31 @@ namespace NexuraGuard
             log.BackColor = Color.White;
             log.ForeColor = Brand.Gray;
             log.BorderStyle = BorderStyle.FixedSingle;
-            log.Font = new Font("Consolas", 8.5f);
+            log.Font = new Font("Consolas", 9f);
             logHost = new Panel();
             logHost.Dock = DockStyle.Bottom;
-            logHost.Height = 120;
-            logHost.Padding = new Padding(16, 0, 16, 10);
+            logHost.Height = S(110);
+            logHost.Padding = new Padding(S(16), 0, S(16), S(10));
             logHost.Controls.Add(log);
 
             statusPanel = new Panel();
             statusPanel.Dock = DockStyle.Bottom;
-            statusPanel.Height = 38;
+            statusPanel.Height = S(42);
             statusPanel.BackColor = Color.White;
-            statusPanel.Padding = new Padding(18, 9, 16, 9);
+            statusPanel.Padding = new Padding(S(18), S(10), S(16), S(10));
             statusPanel.Paint += delegate (object s, PaintEventArgs e)
             {
                 using (var p = new Pen(Brand.Border)) e.Graphics.DrawLine(p, 0, 0, statusPanel.Width, 0);
             };
             bar = new ProgressBar();
             bar.Dock = DockStyle.Right;
-            bar.Width = 190;
+            bar.Width = S(190);
             bar.Style = ProgressBarStyle.Blocks;
             status = new Label();
             status.Dock = DockStyle.Fill;
             status.ForeColor = Brand.Gray;
             status.TextAlign = ContentAlignment.MiddleLeft;
+            status.AutoEllipsis = true;
             statusPanel.Controls.Add(status);
             statusPanel.Controls.Add(bar);
 
@@ -280,6 +310,7 @@ namespace NexuraGuard
             Controls.Add(accentLine);
             Controls.Add(header);
 
+            Buffer(this);
             ResumeLayout(true);
             PlaceHeaderRight();
             PlaceScope();
@@ -296,45 +327,47 @@ namespace NexuraGuard
 
         void PlaceHeaderRight()
         {
-            lang.Left = header.ClientSize.Width - lang.Width - 24;
-            site.Left = header.ClientSize.Width - site.Width - 26;
+            lang.Left = header.ClientSize.Width - lang.Width - S(24);
+            site.Left = header.ClientSize.Width - site.Width - S(26);
         }
 
         void PlaceScope()
         {
-            scope.Left = lblScope.Right + 10;
-            scope.Width = Math.Max(220, toolbar.ClientSize.Width - scope.Left - 16);
+            scope.Left = lblScope.Right + S(10);
+            scope.Width = Math.Max(S(220), toolbar.ClientSize.Width - scope.Left - S(16));
         }
 
         void FitColumns()
         {
-            int w = list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 4;
-            if (w < 300) return;
-            list.Columns[2].Width = 100;
-            list.Columns[0].Width = (int)((w - 100) * 0.55);
-            list.Columns[1].Width = w - 100 - list.Columns[0].Width;
+            int w = list.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - S(4);
+            if (w < S(300)) return;
+            int conf = S(100);
+            list.Columns[2].Width = conf;
+            list.Columns[0].Width = (int)((w - conf) * 0.55);
+            list.Columns[1].Width = w - conf - list.Columns[0].Width;
         }
 
         void PlaceEmpty()
         {
             int cx = emptyPanel.ClientSize.Width / 2;
-            int top = Math.Max(10, emptyPanel.ClientSize.Height / 2 - 100);
+            int top = Math.Max(S(10), emptyPanel.ClientSize.Height / 2 - S(110));
             emptyIcon.Left = cx - emptyIcon.Width / 2; emptyIcon.Top = top;
-            emptyTitle.Width = Math.Min(emptyPanel.ClientSize.Width - 40, 640);
-            emptyTitle.Left = cx - emptyTitle.Width / 2; emptyTitle.Top = emptyIcon.Bottom + 12;
+            emptyTitle.Width = Math.Max(S(200), Math.Min(emptyPanel.ClientSize.Width - S(40), S(640)));
+            emptyTitle.Left = cx - emptyTitle.Width / 2; emptyTitle.Top = emptyIcon.Bottom + S(12);
             emptyHint.Width = emptyTitle.Width;
-            emptyHint.Left = emptyTitle.Left; emptyHint.Top = emptyTitle.Bottom + 2;
+            emptyHint.Left = emptyTitle.Left; emptyHint.Top = emptyTitle.Bottom + S(2);
         }
 
         Button MakeButton(bool primary)
         {
             var b = new Button();
-            b.Width = 128;
-            b.Height = 38;
+            b.Width = S(132);
+            b.Height = S(40);
             b.Font = new Font("Segoe UI Semibold", 9.5f);
             b.FlatStyle = FlatStyle.Flat;
             b.Cursor = Cursors.Hand;
             b.UseVisualStyleBackColor = false;
+            b.TextAlign = ContentAlignment.MiddleCenter;
             b.FlatAppearance.BorderColor = Brand.Primary;
             Action paint = delegate
             {

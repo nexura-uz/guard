@@ -106,9 +106,11 @@ namespace NexuraGuard
             counter++;
             Directory.CreateDirectory(filesDir);
             string stored = Path.Combine(filesDir, counter.ToString("0000") + "_" + name);
+            FileAttributes attrs = FileAttributes.Normal;
+            try { attrs = File.GetAttributes(src); } catch { }
             try { File.SetAttributes(src, FileAttributes.Normal); } catch { }
             File.Move(src, stored);
-            Manifest("FILE", path, stored);
+            Manifest("FILE", path, stored, ((int)attrs).ToString());
         }
 
         public void BackupReg(Finding f)
@@ -144,7 +146,7 @@ namespace NexuraGuard
                     switch (c[0])
                     {
                         case "FILE":
-                            RestoreFile(c[1], c[2]);
+                            RestoreFile(c[1], c[2], c.Length > 3 ? c[3] : null);
                             break;
                         case "REG":
                             RestoreReg(c);
@@ -174,13 +176,18 @@ namespace NexuraGuard
             return r;
         }
 
-        void RestoreFile(string original, string stored)
+        void RestoreFile(string original, string stored, string attrs)
         {
             string dest = Fs.L(original);
             if (File.Exists(dest)) throw new IOException("already exists: " + original);
             string parent = Path.GetDirectoryName(dest);
             if (parent != null) Directory.CreateDirectory(parent);
             File.Move(stored, dest);
+            int a;
+            if (attrs != null && int.TryParse(attrs, out a))
+            {
+                try { File.SetAttributes(dest, (FileAttributes)a); } catch { }
+            }
             Log("Restored " + original);
         }
 
