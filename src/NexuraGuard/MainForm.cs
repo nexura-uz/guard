@@ -7,6 +7,7 @@ using System.IO;
 using System.Reflection;
 using System.Security.Principal;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace NexuraGuard
 {
@@ -30,6 +31,84 @@ namespace NexuraGuard
                 if (s == null) return null;
                 using (var bmp = new Bitmap(s)) return new Bitmap(bmp);
             }
+        }
+    }
+
+    /// <summary>Flat button with anti-aliased rounded corners, hover and disabled looks.</summary>
+    sealed class RoundButton : Button
+    {
+        public bool Primary;
+        public int Radius = 8;
+        bool hover, down;
+
+        public RoundButton()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            FlatStyle = FlatStyle.Flat;
+            TabStop = true;
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; down = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { down = true; Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            Cursor = Enabled ? Cursors.Hand : Cursors.Default;
+            Invalidate();
+            base.OnEnabledChanged(e);
+        }
+        protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
+        protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Parent != null ? Parent.BackColor : Color.White);
+
+            Color fill, text, border;
+            if (!Enabled)
+            {
+                fill = Color.FromArgb(236, 241, 238);
+                text = Color.FromArgb(150, 163, 158);
+                border = fill;
+            }
+            else if (Primary)
+            {
+                fill = (hover || down) ? Brand.PrimaryHover : Brand.Primary;
+                text = Color.White;
+                border = fill;
+            }
+            else
+            {
+                fill = (hover || down) ? Brand.Tint : Color.White;
+                text = Brand.Primary;
+                border = Brand.Primary;
+            }
+
+            var rect = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            float d = Radius * 2;
+            using (var path = new System.Drawing.Drawing2D.GraphicsPath())
+            {
+                path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+                path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+                path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+                path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+                path.CloseFigure();
+                using (var b = new SolidBrush(fill)) g.FillPath(b, path);
+                using (var p = new Pen(border, 1f)) g.DrawPath(p, path);
+                if (Focused && ShowFocusCues && Enabled)
+                {
+                    var inner = new Rectangle(4, 4, Width - 8, Height - 8);
+                    using (var p = new Pen(Color.FromArgb(120, text), 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dot })
+                        g.DrawRectangle(p, inner);
+                }
+            }
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
         }
     }
 
@@ -360,36 +439,13 @@ namespace NexuraGuard
 
         Button MakeButton(bool primary)
         {
-            var b = new Button();
+            var b = new RoundButton();
+            b.Primary = primary;
+            b.Radius = S(10);
             b.Width = S(132);
             b.Height = S(40);
             b.Font = new Font("Segoe UI Semibold", 9.5f);
-            b.FlatStyle = FlatStyle.Flat;
             b.Cursor = Cursors.Hand;
-            b.UseVisualStyleBackColor = false;
-            b.TextAlign = ContentAlignment.MiddleCenter;
-            b.FlatAppearance.BorderColor = Brand.Primary;
-            Action paint = delegate
-            {
-                if (!b.Enabled)
-                {
-                    b.BackColor = Color.FromArgb(236, 241, 238);
-                    b.ForeColor = Color.FromArgb(150, 163, 158);
-                    b.FlatAppearance.BorderSize = 0;
-                    b.Cursor = Cursors.Default;
-                }
-                else
-                {
-                    b.BackColor = primary ? Brand.Primary : Color.White;
-                    b.ForeColor = primary ? Color.White : Brand.Primary;
-                    b.FlatAppearance.BorderSize = primary ? 0 : 1;
-                    b.Cursor = Cursors.Hand;
-                }
-            };
-            b.EnabledChanged += delegate { paint(); };
-            b.MouseEnter += delegate { if (b.Enabled) b.BackColor = primary ? Brand.PrimaryHover : Brand.Tint; };
-            b.MouseLeave += delegate { paint(); };
-            paint();
             return b;
         }
 
@@ -560,7 +616,7 @@ namespace NexuraGuard
             btnScan.Enabled = !busy;
             btnClean.Enabled = !busy && n > 0;
             btnRestore.Enabled = !busy;
-            btnOpen.Enabled = !busy && list.SelectedItems.Count == 1;
+            btnOpen.Enabled = !busy && list.SelectedItems.Count == 1 && CanOpen(list.SelectedItems[0].Tag as Finding);
             lang.Enabled = !busy;
             scope.Enabled = !busy;
         }
@@ -573,14 +629,31 @@ namespace NexuraGuard
             UpdateButtons();
         }
 
+        /// <summary>A row can be opened if it has a file path, or is a registry value (opened in Regedit).</summary>
+        static bool CanOpen(Finding f)
+        {
+            return f != null && (!string.IsNullOrEmpty(f.Path) || !string.IsNullOrEmpty(f.SubKey));
+        }
+
+        static void OpenInRegedit(Finding f)
+        {
+            string hive = f.Hive == RegistryHive.CurrentUser ? "HKEY_CURRENT_USER" : "HKEY_LOCAL_MACHINE";
+            // Regedit opens at the key stored in LastKey.
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Applets\Regedit"))
+                k.SetValue("LastKey", "Computer\\" + hive + "\\" + f.SubKey);
+            Process.Start("regedit.exe");
+        }
+
         void OpenSelected()
         {
             if (list.SelectedItems.Count != 1) return;
             Finding f = list.SelectedItems[0].Tag as Finding;
-            if (f == null || string.IsNullOrEmpty(f.Path)) return;
+            if (!CanOpen(f)) return;
             try
             {
-                if (File.Exists(f.Path))
+                if (string.IsNullOrEmpty(f.Path))
+                    OpenInRegedit(f);
+                else if (File.Exists(f.Path))
                     Process.Start("explorer.exe", "/select,\"" + f.Path + "\"");
                 else if (Directory.Exists(f.Path))
                     Process.Start("explorer.exe", "\"" + f.Path + "\"");
