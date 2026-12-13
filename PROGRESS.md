@@ -16,6 +16,10 @@ Last updated: 2026-11-28
 - [x] Reference source added: `reference/` ("Shortcut Virus Removal Tool", Deuterium Software, MIT). Reviewed: useful list of places the virus hides, but its cleaning rules are too broad to ship (see [reference/SOURCE.md](reference/SOURCE.md))
 - [x] Git repo created and pushed to GitHub
 
+- [x] First working build (2026-12-12), `src/NexuraGuard/`: scanner (processes, Run/RunOnce, Startup, scheduled tasks, payload files, USB drives), cleaner with quarantine, Restore, WinForms UI in uz/ru/en. Strings are in `Strings.cs` instead of `.resx`.
+- [x] `tests/make-fake-usb.ps1` builds a harmless fake infected USB and verifies the result. Tested with a headless mode (`NexuraGuard.exe --scan ROOT [--clean] [--quarantine DIR] [--out FILE]`): 4 payloads and the hidden container found, the normal shortcut untouched, all 7 user files back and visible with identical hashes, Restore brings the payloads back. A full scan of the dev PC showed no false positives.
+- Not done yet: tested only on a folder standing in for a drive (no real USB, no VM, no real malware samples), no code signing, no guard mode, no icon. Build with Visual Studio 2022 (`src/NexuraGuard.sln`); the code is C# 5 compatible.
+
 ## Next steps
 
 1. On the Windows laptop: install **Visual Studio 2022 Community** (".NET desktop development" workload) and **Git**, then clone `nexura-uz/guard`.
